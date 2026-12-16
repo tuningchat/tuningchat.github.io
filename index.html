@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TuningChat – kostenlos herunterladen</title>
+  <meta name="description" content="TuningChat – der kostenlose Messenger für iPhone, Android und Windows. Fotos, Videos, Sprachnachrichten und CAD-Dateien in Originalqualität.">
+  <link rel="icon" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <meta name="theme-color" content="#1C1F24">
+  <style>
+    :root {
+      --bg: #1C1F24;
+      --card: #262A31;
+      --card-hover: #2E333B;
+      --text: #F3F4F6;
+      --muted: #A3A9B3;
+      --accent: #FF6A13;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: radial-gradient(ellipse at top, #2A2F37 0%, var(--bg) 60%);
+      color: var(--text);
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    main {
+      flex: 1;
+      width: 100%;
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 56px 20px 32px;
+      text-align: center;
+    }
+    .logo { width: 112px; height: 112px; border-radius: 26px; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+    h1 {
+      margin: 20px 0 8px;
+      font-size: clamp(48px, 10vw, 88px);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1;
+    }
+    h1 span { color: var(--accent); }
+    .version {
+      display: inline-block; margin: -26px 0 40px; padding: 7px 16px; border-radius: 999px;
+      background: var(--card); color: var(--muted); font-size: 15px;
+    }
+    .version strong { color: var(--accent); }
+    .dl .ver { font-size: 13px; color: var(--muted); }
+    .tagline { margin: 0 0 44px; font-size: clamp(17px, 2.4vw, 21px); color: var(--muted); }
+    .downloads {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+    .dl {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 32px 18px 26px;
+      border-radius: 20px;
+      background: var(--card);
+      border: 2px solid transparent;
+      color: var(--text);
+      text-decoration: none;
+      transition: transform .15s, background .15s, border-color .15s;
+    }
+    .dl:hover, .dl:focus-visible { background: var(--card-hover); border-color: var(--accent); transform: translateY(-3px); outline: none; }
+    .dl.mine { border-color: var(--accent); }
+    .dl svg { width: 56px; height: 56px; fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    .dl .os { font-size: 26px; font-weight: 700; }
+    .dl .btn {
+      margin-top: 6px;
+      padding: 12px 26px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 17px;
+      font-weight: 700;
+    }
+    .dl .hint { font-size: 14px; color: var(--muted); line-height: 1.4; }
+    .badge {
+      font-size: 12px; font-weight: 700; color: var(--accent);
+      text-transform: uppercase; letter-spacing: .08em; min-height: 15px;
+    }
+    .help {
+      margin: 40px auto 0;
+      max-width: 640px;
+      text-align: left;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.6;
+    }
+    .help summary { cursor: pointer; color: var(--text); font-weight: 600; }
+    .help ol { padding-left: 20px; }
+    footer { padding: 20px; text-align: center; font-size: 14px; color: var(--muted); }
+    footer a { color: var(--muted); margin: 0 10px; }
+    @media (max-width: 760px) {
+      main { padding-top: 36px; }
+      .downloads { grid-template-columns: 1fr; gap: 14px; }
+      .dl { flex-direction: row; flex-wrap: wrap; justify-content: center; padding: 22px 16px; }
+      .dl svg { width: 44px; height: 44px; }
+      .dl .hint { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <img class="logo" src="icon.png" alt="TuningChat-Logo">
+    <h1>Tuning<span>Chat</span></h1>
+    <p class="tagline">Der kostenlose Messenger – Fotos, Videos, Sprachnachrichten und CAD-Dateien in Originalqualität.</p>
+    <!-- Version und Datum werden bei jeder Veröffentlichung automatisch eingesetzt (release.yml) -->
+    <p class="version">Aktuelle Version <strong>1.13.1</strong> · vom 16.12.2026</p>
+
+    <div class="downloads">
+      <!-- iPhone / iPad: Web-App (ohne App Store) -->
+      <a class="dl" id="dl-ios" href="app/">
+        <span class="badge"></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M10.5 18.5h3"/></svg>
+        <span class="os">iPhone / iPad</span>
+        <span class="btn">Installieren</span>
+        <span class="ver">Version 1.13.1</span>
+        <span class="hint">Kostenlos, ohne App Store: in Safari öffnen → Teilen → „Zum Home-Bildschirm“</span>
+      </a>
+
+      <!-- Android: APK direkt herunterladen -->
+      <a class="dl" id="dl-android" href="https://github.com/tuningchat-app/tuningchat-download/releases/latest/download/TuningChat.apk" download>
+        <span class="badge"></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7m-3-3 3 3 3-3"/><path d="M10.5 18.5h3"/></svg>
+        <span class="os">Android</span>
+        <span class="btn">Herunterladen</span>
+        <span class="ver">Version 1.13.1</span>
+        <span class="hint">APK-Datei öffnen und Installation erlauben</span>
+      </a>
+
+      <!-- Windows: Microsoft Store -->
+      <a class="dl" id="dl-windows" href="https://apps.microsoft.com/search?query=TuningChat">
+        <span class="badge"></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="12.5" rx="1.5"/><path d="M8 20.5h8M12 16.5v4"/></svg>
+        <span class="os">Windows</span>
+        <span class="btn">Herunterladen</span>
+        <span class="ver">Version 1.13.1</span>
+        <span class="hint">Kostenlos im Microsoft Store</span>
+      </a>
+    </div>
+
+    <details class="help">
+      <summary>Hilfe zur Installation</summary>
+      <p><strong>iPhone / iPad:</strong></p>
+      <ol>
+        <li>Diese Seite in <strong>Safari</strong> öffnen und auf „iPhone / iPad“ tippen – TuningChat zeigt dir die Schritte auch selbst an.</li>
+        <li>Unten auf das Teilen-Symbol (Quadrat mit Pfeil nach oben) tippen.</li>
+        <li>„Zum Home-Bildschirm“ wählen → „Hinzufügen“. TuningChat erscheint jetzt mit eigenem Symbol auf dem Home-Bildschirm.</li>
+        <li>TuningChat über das neue Symbol öffnen und dort anmelden. Es startet im Vollbild wie jede andere App, Benachrichtigungen erlauben (ab iOS 16.4).</li>
+      </ol>
+      <p>Updates kommen automatisch – TuningChat meldet neue Versionen selbst, ein Tippen auf „Aktualisieren“ genügt.</p>
+      <p><strong>Android:</strong></p>
+      <ol>
+        <li>Auf „Herunterladen“ tippen und die Datei <em>TuningChat.apk</em> öffnen.</li>
+        <li>Falls gefragt: „Aus dieser Quelle installieren“ erlauben.</li>
+        <li>„Installieren“ tippen. Neue Versionen meldet TuningChat selbst – einfach in der App auf „Aktualisieren“ tippen.</li>
+      </ol>
+      <p><strong>Windows:</strong> Im Microsoft Store auf „Herunterladen“ klicken – Updates kommen automatisch.</p>
+    </details>
+  </main>
+
+  <footer>
+    <a href="impressum.html">Impressum</a>
+    <a href="datenschutz.html">Datenschutz</a>
+  </footer>
+
+  <script>
+    // Passendes Betriebssystem hervorheben
+    (function () {
+      var ua = navigator.userAgent;
+      var id = null;
+      if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) id = 'dl-ios';
+      else if (/Android/.test(ua)) id = 'dl-android';
+      else if (/Windows/.test(ua)) id = 'dl-windows';
+      if (!id) return;
+      var el = document.getElementById(id);
+      el.classList.add('mine');
+      el.querySelector('.badge').textContent = 'Dein Gerät';
+      el.parentNode.insertBefore(el, el.parentNode.firstChild);
+    })();
+  </script>
+</body>
+</html>
