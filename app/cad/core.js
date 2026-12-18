@@ -49,6 +49,9 @@ export function initScene(el) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100000);
   camera.position.set(160, -220, 160);
+  // Z zeigt nach oben – muss VOR dem Anlegen der Steuerung gesetzt sein, sonst dreht der Orbit
+  // um die falsche Achse (Modell kippt seitlich weg statt sich um die Senkrechte zu drehen).
+  camera.up.set(0, 0, 1);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.15;
