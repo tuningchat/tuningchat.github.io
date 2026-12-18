@@ -231,18 +231,115 @@ function toScreen(v) {
   return new THREE.Vector2((p.x + 1) / 2 * r.width + r.left, (1 - p.y) / 2 * r.height + r.top);
 }
 
+/**
+ * Orbit wie in Fusion: Gedreht wird um den Punkt, den man berührt (auf dem Bauteil; daneben um
+ * die Mitte aller Körper). Dieser Punkt bleibt unter dem Finger stehen – nichts springt weg.
+ * Waagerecht wischen = um die senkrechte Achse drehen, senkrecht wischen = kippen.
+ */
+function orbitPivot(e) {
+  const p = hitBody(e)?.point;
+  if (p) return p.clone();
+  const vis = S.bodies.filter((b) => b.visible);
+  if (!vis.length) return view.controls.target.clone();
+  const box = new THREE.Box3();
+  vis.forEach((b) => box.expandByObject(b.obj));
+  return box.getCenter(new THREE.Vector3());
+}
+const _Z = new THREE.Vector3(0, 0, 1);
+function orbitBy(dx, dy, P) {
+  const cam = view.camera;
+  const t = view.controls.target;
+  const h = view.renderer.domElement.clientHeight || 600;
+  const k = (Math.PI * 0.8) / h; // eine Bildschirmhöhe ≈ 145°
+  const qYaw = new THREE.Quaternion().setFromAxisAngle(_Z, -dx * k);
+  const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
+  let pitch = -dy * k;
+  // nicht über Kopf kippen
+  const back = cam.position.clone().sub(t).normalize();
+  const polar = back.angleTo(_Z);
+  const np = polar + pitch;
+  if (np < 0.03 || np > Math.PI - 0.03) pitch = 0;
+  const qPitch = new THREE.Quaternion().setFromAxisAngle(right, pitch);
+  const q = qYaw.multiply(qPitch);
+  cam.position.sub(P).applyQuaternion(q).add(P);
+  t.sub(P).applyQuaternion(q).add(P);
+  cam.quaternion.premultiply(q);
+  cam.up.set(0, 0, 1);
+  view.controls.update();
+}
+
 function setupPointer() {
   const c = view.renderer.domElement;
+  // Ein Finger: drehen (eigene Fusion-Drehung), zwei Finger: verschieben/zoomen (OrbitControls)
+  view.controls.enableRotate = false;
+  let orb = null; // { x, y, P }
   let down = null;
-  c.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: Date.now(), n: e.isPrimary }; });
-  c.addEventListener('pointermove', (e) => { if (ui.editing && e.pointerType === 'mouse') sketchMove(e); });
-  c.addEventListener('pointerup', (e) => {
-    if (!down) return;
+  const fingers = new Set();
+  // Skizze per Finger/Maus ZIEHEN: aufsetzen = erster Punkt, ziehen = Vorschau mit Live-Maßen,
+  // loslassen = fertig. Antippen (Punkt für Punkt) funktioniert weiterhin.
+  const DRAG_TOOLS = ['line', 'rect', 'rectc', 'circle', 'poly', 'slot', 'arc'];
+  let drag = null; // { start, saved, active }
+  const cancelDrag = () => {
+    if (drag?.active) { ui.ed.pts = drag.saved.pts; ui.ed.chainStart = drag.saved.chain; clearPreview(); showNumpad(); }
+    drag = null;
+  };
+  c.addEventListener('pointerdown', (e) => {
+    fingers.add(e.pointerId);
+    if (fingers.size > 1) { cancelDrag(); orb = null; down = null; return; } // zwei Finger = Ansicht verschieben/zoomen
+    down = { x: e.clientX, y: e.clientY, t: Date.now() };
+    const primary = e.pointerType !== 'mouse' || e.button === 0;
+    if (ui.editing && DRAG_TOOLS.includes(ui.ed.tool) && primary) {
+      const raw = localPoint(e);
+      if (raw) drag = { start: snap(e, raw, null).p, saved: { pts: [...ui.ed.pts], chain: ui.ed.chainStart }, active: false };
+    } else if (!ui.editing && primary && !view.tc.dragging) {
+      orb = { x: e.clientX, y: e.clientY, P: orbitPivot(e) };
+    }
+  });
+  c.addEventListener('pointermove', (e) => {
+    if (orb) {
+      if (fingers.size !== 1 || view.tc.dragging || ui.editing) { orb = null; return; }
+      orbitBy(e.clientX - orb.x, e.clientY - orb.y, orb.P);
+      orb.x = e.clientX;
+      orb.y = e.clientY;
+      return;
+    }
+    if (!ui.editing) return;
+    if (drag && down && !drag.active && Math.hypot(e.clientX - down.x, e.clientY - down.y) >= 8) {
+      // Ziehen beginnt: Form startet dort, wo der Finger aufgesetzt wurde
+      const ed = ui.ed;
+      drag.active = true;
+      const last = ed.pts[ed.pts.length - 1];
+      const near = last && Math.hypot(last[0] - drag.start[0], last[1] - drag.start[1]) < 1e-6;
+      if ((ed.tool === 'line' && near) || (ed.tool !== 'line' && ed.pts.length)) { /* fortsetzen: Linienzug bzw. nächster Punkt der Form */ } else {
+        ed.pts = [drag.start];
+        if (ed.tool === 'line') ed.chainStart = drag.start;
+      }
+    }
+    if (e.pointerType === 'mouse' || drag?.active) sketchMove(e);
+  });
+  const end = (e) => {
+    fingers.delete(e.pointerId);
+    orb = null;
+    if (!down) { if (!fingers.size) drag = null; return; }
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
     const quick = Date.now() - down.t < 700;
     down = null;
+    const d = drag;
+    drag = null;
+    if (ui.editing && d?.active) {
+      const raw = localPoint(e);
+      if (!raw) return;
+      const ed = ui.ed;
+      const { p } = snap(e, raw, ed.pts[ed.pts.length - 1]);
+      commitPoint(p);
+      // gezogene Linie ist fertig → unten gleich Länge/Winkel ändern; weiter geht es mit neuem Ziehen (rastet am Endpunkt ein)
+      if (ed.tool === 'line' && ed.pts.length) { ed.pts = []; ed.chainStart = null; clearPreview(); showNumpad(); }
+      return;
+    }
     if (moved < 8 && quick && !view.tc.dragging) tap(e);
-  });
+  };
+  c.addEventListener('pointerup', end);
+  c.addEventListener('pointercancel', (e) => { fingers.delete(e.pointerId); cancelDrag(); orb = null; down = null; });
   window.addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT') return;
     if (e.key === 'Escape') { if (ui.editing) { ui.ed.pts = []; ui.ed.chainStart = null; clearPreview(); } else { endMode(); closePanel(); } }
@@ -678,14 +775,14 @@ function editSketch(s) {
   buildSketchGrid();
   renderTabs();
   redrawSketch();
-  status('Linie: Punkte antippen. Zahlen unten eingeben für genaue Maße.');
+  status('Linie: mit dem Finger ziehen – oder Punkte nacheinander antippen.');
   showNumpad();
 }
 function finishSketch() {
   const s = ui.editing;
   ui.editing = null;
   clearPreview();
-  view.controls.enableRotate = true;
+  view.controls.enableRotate = false;
   view.grid.visible = true;
   ui.sgrid && view.overlay.remove(ui.sgrid);
   ui.sgrid = null;
@@ -761,20 +858,21 @@ function snap(e, p, from) {
 
 function setSketchTool(t) {
   ui.ed.tool = t;
+  ui.ed.lastIdx = null;
   ui.ed.pts = [];
   ui.ed.chainStart = null;
   clearPreview();
   renderToolbar();
   const help = {
-    line: 'Linie: Punkte nacheinander antippen. Am Startpunkt schließen. Länge/Winkel unten eingeben.',
-    rect: 'Rechteck: zwei Ecken antippen – oder Breite/Höhe eingeben.',
-    rectc: 'Rechteck (Mitte): Mitte, dann Ecke antippen.',
-    circle: 'Kreis: Mitte antippen, dann Rand – oder Durchmesser eingeben.',
-    arc: 'Bogen: Start, Ende, dann einen Punkt auf dem Bogen antippen.',
-    poly: 'Polygon: Mitte, dann Ecke antippen. Seitenzahl unten.',
-    slot: 'Langloch: Mitte 1, Mitte 2, dann Breite antippen.',
-    spline: 'Spline: Punkte antippen, mit „Kurve fertig“ unten abschließen.',
-    select: 'Element oder Maßzahl antippen, um es zu bemaßen, zu ändern oder zu löschen.',
+    line: 'Linie: mit dem Finger ziehen – oder Punkte nacheinander antippen. Am Startpunkt schließen.',
+    rect: 'Rechteck: mit dem Finger von Ecke zu Ecke ziehen. Maße danach unten ändern.',
+    rectc: 'Rechteck: von der Mitte nach außen ziehen. Maße danach unten ändern.',
+    circle: 'Kreis: von der Mitte nach außen ziehen. Durchmesser danach unten ändern.',
+    arc: 'Bogen: von Start zu Ende ziehen, dann die Wölbung antippen.',
+    poly: 'Polygon: von der Mitte nach außen ziehen. Maße danach unten ändern.',
+    slot: 'Langloch: von Mitte 1 zu Mitte 2 ziehen, dann die Breite antippen.',
+    spline: 'Kurve: Punkte antippen, mit „Kurve fertig“ unten abschließen.',
+    select: 'Element antippen, um es zu bemaßen, zu ändern oder zu löschen.',
     fillet: 'Abrunden: Radius unten eingeben, dann die Ecke antippen, an der zwei Linien zusammentreffen.',
     chamfer: 'Fase: Maß unten eingeben, dann die Ecke antippen.',
   }[t];
@@ -798,7 +896,7 @@ function sketchTap(e) {
 function commitPoint(p) {
   const ed = ui.ed;
   const s = ed.sk;
-  const add = (ent) => { checkpoint(); s.ents.push(ent); changed(); };
+  const add = (ent) => { checkpoint(); s.ents.push(ent); ed.lastIdx = s.ents.length - 1; changed(); status(''); };
   const same = (a, b) => a && Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6;
   switch (ed.tool) {
     case 'line':
@@ -904,25 +1002,31 @@ function showNumpad() {
   const f = (id, l, v = '') => `<div class="np-f"><span>${l}</span><input id="${id}" type="number" inputmode="decimal" step="any" value="${v}"></div>`;
   let html = '';
   const st = ed.pts.length;
+  // Nach dem Zeichnen: Maße der gezeichneten Form direkt ändern
+  const le = st === 0 && ed.lastIdx != null ? ed.sk.ents[ed.lastIdx] : null;
+  if (le && ['line', 'rect', 'circle', 'poly', 'slot'].includes(le.t)) return lastShapeBar(le);
+  // Startpunkt wird gezogen/angetippt – keine Koordinaten vorab
   switch (ed.tool) {
-    case 'line': html = st ? f('nL', 'Länge') + f('nA', 'Winkel °', 0) : f('nX', 'X') + f('nY', 'Y'); break;
-    case 'rect': html = st ? f('nW', 'Breite') + f('nH', 'Höhe') : f('nX', 'X') + f('nY', 'Y'); break;
-    case 'rectc': html = st ? f('nW', 'Breite') + f('nH', 'Höhe') : f('nX', 'Mitte X') + f('nY', 'Y'); break;
-    case 'circle': html = st ? f('nD', 'Ø') : f('nX', 'Mitte X') + f('nY', 'Y'); break;
-    case 'poly': html = f('nN', 'Seiten', ed.polyN) + (st ? f('nD', 'Ø (Ecken)') : f('nX', 'Mitte X') + f('nY', 'Y')); break;
-    case 'slot': html = st === 0 ? f('nX', 'X') + f('nY', 'Y') : st === 1 ? f('nL', 'Abstand') + f('nA', 'Winkel °', 0) : f('nB', 'Breite'); break;
-    case 'arc': html = st < 2 ? f('nX', 'X') + f('nY', 'Y') : f('nR', 'Radius'); break;
+    case 'line': html = st ? f('nL', 'Länge') + f('nA', 'Winkel °', 0) : ''; break;
+    case 'rect': html = st ? f('nW', 'Breite') + f('nH', 'Höhe') : ''; break;
+    case 'rectc': html = st ? f('nW', 'Breite') + f('nH', 'Höhe') : ''; break;
+    case 'circle': html = st ? f('nD', 'Ø') : ''; break;
+    case 'poly': html = f('nN', 'Seiten', ed.polyN) + (st ? f('nD', 'Ø (Ecken)') : ''); break;
+    case 'slot': html = st === 0 ? '' : st === 1 ? f('nL', 'Abstand') + f('nA', 'Winkel °', 0) : f('nB', 'Breite'); break;
+    case 'arc': html = st < 2 ? '' : f('nR', 'Radius'); break;
     case 'fillet': html = f('nFR', 'Radius', ed.fr || 2); break;
     case 'chamfer': html = f('nFR', 'Fase', ed.fr || 2); break;
-    case 'spline': html = f('nX', 'X') + f('nY', 'Y') + '<button class="btn pri" id="nDone">Kurve fertig</button><button class="btn" id="nClose">Kurve schließen</button>'; break;
+    case 'spline': html = '<button class="btn pri" id="nDone">Kurve fertig</button><button class="btn" id="nClose">Kurve schließen</button>'; break;
     default: html = '';
   }
   // Leiste unten: Maßeingabe (falls passend) + „Fertig“ immer sichtbar
-  np.innerHTML = `${html}${html ? '<button class="btn pri" id="nOk">↵ OK</button>' : ''}<button class="btn" id="nFin">✅ Skizze fertig</button>`;
+  const hasF = html.includes('<input');
+  if (!html) html = `<div class="np-t">👆 ${ed.tool === 'select' ? 'Element antippen' : 'Mit dem Finger auf dem Raster ziehen'}</div>`;
+  np.innerHTML = `${html}${hasF ? '<button class="btn pri" id="nOk">↵ OK</button>' : ''}<button class="btn" id="nFin">✅ Skizze fertig</button>`;
   np.classList.add('show');
   $('main').classList.add('np-on');
   $('nFin').onclick = finishSketch;
-  if (!html) return;
+  if (!hasF && !$('nDone')) return;
   const val = (id) => { const el = $(id); return el && el.value !== '' ? parseFloat(el.value.replace(',', '.')) : null; };
   const go = () => {
     const a = ed.pts[0];
@@ -960,7 +1064,7 @@ function showNumpad() {
       default:
     }
   };
-  $('nOk').onclick = go;
+  if ($('nOk')) $('nOk').onclick = go;
   if ($('nFR')) $('nFR').oninput = () => { ed.fr = parseFloat($('nFR').value.replace(',', '.')) || ed.fr; };
   np.querySelectorAll('input').forEach((i) => i.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') go(); }));
   if ($('nN')) $('nN').onchange = () => { ed.polyN = Math.max(3, Math.round(val('nN') || 6)); };
@@ -970,6 +1074,67 @@ function showNumpad() {
   };
   if ($('nDone')) $('nDone').onclick = () => finishSpline(false);
   if ($('nClose')) $('nClose').onclick = () => finishSpline(true);
+}
+
+/** Leiste nach dem Zeichnen: Maße der gerade gezeichneten Form direkt ändern (live). */
+function lastShapeBar(e) {
+  const np = $('numpad');
+  const s = ui.ed.sk;
+  const d = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const r3 = (x) => +x.toFixed(3);
+  const f = (id, l, v) => `<div class="np-f"><span>${l}</span><input id="${id}" type="number" inputmode="decimal" step="any" value="${v}"></div>`;
+  const name = { line: 'Linie', rect: 'Rechteck', circle: 'Kreis', poly: 'Polygon', slot: 'Langloch' }[e.t];
+  let html = '';
+  switch (e.t) {
+    case 'line': html = f('mL', 'Länge', r3(d(e.a, e.b))) + f('mA', 'Winkel °', r3(Math.atan2(e.b[1] - e.a[1], e.b[0] - e.a[0]) * 180 / Math.PI)); break;
+    case 'rect': html = f('mW', 'Breite', r3(Math.abs(e.b[0] - e.a[0]))) + f('mH', 'Höhe', r3(Math.abs(e.b[1] - e.a[1]))); break;
+    case 'circle': html = f('mD', 'Ø', r3(e.r * 2)); break;
+    case 'poly': html = f('mN', 'Seiten', e.n) + f('mD', 'Ø (Ecken)', r3(e.r * 2)); break;
+    case 'slot': html = f('mL', 'Länge', r3(d(e.a, e.b) + 2 * e.r)) + f('mB', 'Breite', r3(2 * e.r)); break;
+    default:
+  }
+  np.innerHTML = `<div class="np-t">✏️ ${name}</div>${html}<button class="btn" id="nFin">✅ Skizze fertig</button>`;
+  np.classList.add('show');
+  $('main').classList.add('np-on');
+  $('nFin').onclick = finishSketch;
+  const v = (id) => { const x = parseFloat($(id).value.replace(',', '.')); return Number.isFinite(x) && x > 0 ? x : null; };
+  let saved = false;
+  const apply = () => {
+    if (!saved) { checkpoint(); saved = true; }
+    switch (e.t) {
+      case 'line': {
+        const L = v('mL'); const A = parseFloat($('mA').value.replace(',', '.'));
+        if (!L || !Number.isFinite(A)) return;
+        const old = [...e.b];
+        const nb = [e.a[0] + L * Math.cos(A * Math.PI / 180), e.a[1] + L * Math.sin(A * Math.PI / 180)];
+        sk.moveVertex(s, old, nb);
+        e.b = nb;
+        break;
+      }
+      case 'rect': {
+        const W = v('mW'), H = v('mH'); if (!W || !H) return;
+        const sx = Math.sign(e.b[0] - e.a[0]) || 1, sy = Math.sign(e.b[1] - e.a[1]) || 1;
+        e.b = [e.a[0] + sx * W, e.a[1] + sy * H];
+        break;
+      }
+      case 'circle': { const D = v('mD'); if (!D) return; e.r = D / 2; break; }
+      case 'poly': { const D = v('mD'), N = v('mN'); if (!D || !N) return; e.r = D / 2; e.n = Math.max(3, Math.round(N)); break; }
+      case 'slot': {
+        const L = v('mL'), B = v('mB'); if (!L || !B) return;
+        const r = B / 2; const l = Math.max(L - 2 * r, 0.01); const ang = Math.atan2(e.b[1] - e.a[1], e.b[0] - e.a[0]);
+        e.r = r; e.b = [e.a[0] + l * Math.cos(ang), e.a[1] + l * Math.sin(ang)];
+        break;
+      }
+      default:
+    }
+    changed();
+    redrawSketch();
+  };
+  np.querySelectorAll('input').forEach((i) => {
+    i.addEventListener('input', apply);
+    i.addEventListener('focus', () => i.select());
+    i.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') i.blur(); });
+  });
 }
 
 // ---- Auswählen und bemaßen
