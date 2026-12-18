@@ -152313,7 +152313,7 @@ A.aOY.prototype={
 $0(){return this.a.aa9(this.b,B.axn)},
 $S:0}
 A.aP2.prototype={
-$0(){return A.JV(A.f4("https://github.com/tuningchat-app/tuningchat",0,null),B.iy)},
+$0(){return A.JV(A.f4("https://github.com/tuningchat-app/tuningchat-download/tree/quellcode",0,null),B.iy)},
 $S:0}
 A.aP1.prototype={
 $0(){return A.c4C("\xa9 TuningChat \u2013 GNU GPL v3 oder neuer","TuningChat",this.a)},
