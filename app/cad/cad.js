@@ -45,9 +45,14 @@ async function act(text, fn) {
 // ------------------------------------------------------------------ Bedienfeld (rechts / unten)
 function panel(title, html, onOk, okText = 'OK', extra) {
   const p = $('panel');
-  p.innerHTML = `<h3>${title}<button class="x" id="pClose">✕</button></h3>${html}`
-    + (onOk ? `<div class="btns"><button class="btn" id="pCancel">Abbrechen</button><button class="btn pri" id="pOk">${okText}</button></div>` : '');
+  p.classList.remove('mini');
+  p.innerHTML = `<h3 id="pHead"><span>${title}</span><span><button class="x" id="pMin" title="Einklappen">▾</button><button class="x" id="pClose">✕</button></span></h3><div class="pbody">${html}</div>`
+    + (onOk ? `<div class="pfoot"><button class="btn" id="pCancel">Abbrechen</button><button class="btn pri" id="pOk">${okText}</button></div>` : '');
   p.classList.add('show');
+  const mini = () => { p.classList.toggle('mini'); $('pMin').textContent = p.classList.contains('mini') ? '▴' : '▾'; };
+  $('pMin').onclick = (e) => { e.stopPropagation(); mini(); };
+  // Eingabefeld angetippt (Handy-Tastatur): Feld sichtbar halten
+  p.querySelectorAll('input, select').forEach((i) => i.addEventListener('focus', () => setTimeout(() => i.scrollIntoView({ block: 'nearest' }), 300)));
   const close = () => { p.classList.remove('show'); p.innerHTML = ''; extra?.onClose?.(); };
   $('pClose').onclick = close;
   if (onOk) {
@@ -66,44 +71,50 @@ const closePanel = () => { $('panel').classList.remove('show'); $('panel').inner
 const num = (id) => parseFloat(String($(id).value).replace(',', '.')) || 0;
 const seg = (id, opts, v) => `<div class="seg" id="${id}" data-v="${v}">${opts.map(([k, l]) => `<button data-v="${k}" class="${k === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 const segv = (id) => $(id).dataset.v;
-const inp = (id, lab, v, step = 'any') => `<label>${lab}</label><input type="number" id="${id}" value="${v}" step="${step}" inputmode="decimal">`;
+const inp = (id, lab, v, step = 'any') => `<div class="f"><label>${lab}</label><input type="number" id="${id}" value="${v}" step="${step}" inputmode="decimal"></div>`;
 
 function need(n = 1, what = 'Körper') {
   const s = selectedBodies();
   if (s.length < n) {
-    toast(n === 1 ? `Bitte zuerst einen ${what} antippen.` : `Bitte ${n} Körper wählen (Mehrfachauswahl ☐ oben links).`, true);
+    if (n > 1 && !ui.multi) { ui.multi = true; renderToolbar(); }
+    toast(n === 1 ? `Bitte zuerst einen ${what} antippen.` : `Mehrfachauswahl ist an: tippe ${n - s.length} weitere(n) Körper an und dann nochmal auf das Werkzeug.`, true);
     return null;
   }
   return s;
 }
 
 // ------------------------------------------------------------------ Werkzeugleisten
+const SKETCH_TOOLS = [
+  ['line', '╱', 'Linie'], ['rect', '▭', 'Rechteck'], ['rectc', '⊡', 'Rechteck (Mitte)'], ['circle', '◯', 'Kreis'],
+  ['arc', '◠', 'Bogen'], ['poly', '⬡', 'Polygon'], ['slot', '⊂⊃', 'Langloch'], ['spline', '∿', 'Spline'],
+  ['fillet', '⌒', 'Abrunden'], ['chamfer', '◸', 'Fase'],
+  ['select', '👆', 'Bemaßen / Auswählen'],
+];
+// Zeichenwerkzeuge direkt unter „Erstellen“: Ebene/Fläche wählen und sofort loszeichnen
+const QUICK_SKETCH = SKETCH_TOOLS.slice(0, 8).map(([k, i, t]) => [i, t, () => startSketchDialog(k)]);
 const TABS = {
   file: ['Datei', [
     ['🗋', 'Neu', newDoc], ['📂', 'Öffnen', () => (bridge.host && bridge.host !== 'iframe' ? bridge.pick() : $('fileIn').click())], ['💾', 'Speichern', () => doExport('tcad')],
     ['⇪', 'Exportieren', exportDialog], ['📷', 'Bild', screenshot],
   ]],
   create: ['Erstellen', [
-    ['✏️', 'Skizze', startSketchDialog], ['⬆️', 'Extrudieren', extrudeDialog], ['🔄', 'Drehen (Rotation)', revolveDialog], ['|'],
+    ['✏️', 'Skizze', () => startSketchDialog()], ...QUICK_SKETCH, ['|'],
+    ['⬆️', 'Extrudieren', extrudeDialog], ['🔄', 'Drehen (Rotation)', revolveDialog], ['|'],
     ['⬛', 'Quader', () => primDialog('box')], ['⚫', 'Zylinder', () => primDialog('cyl')], ['🔺', 'Kegel', () => primDialog('cone')],
     ['⚪', 'Kugel', () => primDialog('sphere')], ['⭕', 'Torus', () => primDialog('torus')], ['◎', 'Rohr', () => primDialog('tube')],
+    ['▢', 'Quader rund/Fase', roundBoxDialog], ['⬢', 'Prisma', prismDialog], ['🔤', '3D-Text', textDialog], ['🔩', 'Gewinde', threadDialog],
   ]],
   modify: ['Ändern', [
     ['✥', 'Verschieben / Drehen', moveDialog], ['⤢', 'Skalieren', scaleDialog], ['🧩', 'Kombinieren', combineDialog],
-    ['✂️', 'Körper teilen', splitDialog], ['🔪', 'Schneiden', trimDialog], ['⬇️', 'Auf Fläche legen', layFaceTool], ['|'],
-    ['⇋', 'Spiegeln', mirrorDialog], ['⧉', 'Duplizieren', dupTool], ['🧱', 'Zerlegen', decomposeTool], ['📏', 'Auf Boden / Mitte', floorDialog],
-    ['🕳️', 'Wandstärke', shellDialog], ['〰️', 'Glätten', smoothDialog], ['🔧', 'Netz reparieren', repairTool], ['▼', 'Vereinfachen', simplifyDialog],
+    ['🕳️', 'Bohrung', holeDialog], ['✂️', 'Körper teilen', splitDialog], ['🔪', 'Schneiden', trimDialog], ['⬇️', 'Auf Fläche legen', layFaceTool], ['|'],
+    ['⇋', 'Spiegeln', mirrorDialog], ['▦', 'Muster', patRectDialog], ['❂', 'Kreismuster', patCircDialog], ['⇤', 'Ausrichten', alignDialog], ['⧉', 'Duplizieren', dupTool], ['🧱', 'Zerlegen', decomposeTool], ['📏', 'Auf Boden / Mitte', floorDialog],
+    ['🕳️', 'Wandstärke', shellDialog], ['◍', 'Aufdicken', offsetDialog], ['⬭', 'Hülle', hullTool], ['〰️', 'Glätten', smoothDialog], ['🔧', 'Netz reparieren', repairTool], ['▼', 'Vereinfachen', simplifyDialog],
     ['🗑️', 'Löschen', deleteTool],
   ]],
   inspect: ['Prüfen', [
     ['📐', 'Messen', measureTool], ['ℹ️', 'Körper-Info', infoTool], ['🔍', 'Schnittansicht', sectionDialog], ['🧹', 'Maße löschen', clearMeasures],
   ]],
 };
-const SKETCH_TOOLS = [
-  ['line', '╱', 'Linie'], ['rect', '▭', 'Rechteck'], ['rectc', '⊡', 'Rechteck (Mitte)'], ['circle', '◯', 'Kreis'],
-  ['arc', '◠', 'Bogen'], ['poly', '⬡', 'Polygon'], ['slot', '⊂⊃', 'Langloch'], ['spline', '∿', 'Spline'],
-  ['select', '👆', 'Bemaßen / Auswählen'],
-];
 
 function renderTabs() {
   const tabs = $('tabs');
@@ -130,7 +141,8 @@ function renderToolbar() {
   if (ui.editing) {
     for (const [k, i, t] of SKETCH_TOOLS) add(i, t, () => setSketchTool(k), ui.ed.tool === k);
     add('|');
-    add('⇲', 'Versatz', offsetTool); add('⇋', 'Spiegeln', sketchMirror); add('⧉', 'Kontur übernehmen', projectTool);
+    add('⇲', 'Versatz', offsetTool); add('⇋', 'Spiegeln', sketchMirror); add('✥', 'Verschieben', entMoveDialog); add('⟳', 'Drehen', entRotateDialog);
+    add('▦', 'Muster', entPatternDialog); add('⛓', 'Auflösen', entExplode); add('🔤', 'Text', sketchTextDialog); add('⧉', 'Kontur übernehmen', projectTool);
     add('#', `Raster ${ui.ed.grid} mm`, gridDialog); add('🏷️', 'Maße an/aus', () => { ui.ed.sk.showDims = ui.ed.sk.showDims === false; redrawSketch(); });
     add('🗑️', 'Element löschen', deleteEnt); add('|');
     add('✅', 'Skizze fertig', finishSketch, true);
@@ -252,7 +264,7 @@ function tap(e) {
     const f = ui.pick;
     ui.pick = null;
     status('');
-    f(h);
+    f(h, e);
     return;
   }
   if (ui.mode === 'measure') return measureTap(e);
@@ -610,8 +622,13 @@ function sectionDialog() {
 }
 
 // ------------------------------------------------------------------ Skizzen
-function startSketchDialog() {
-  panel('Neue Skizze', `<div class="hint">Wähle eine Ebene – oder tippe auf eine Körperfläche, um darauf zu skizzieren.</div>
+function startSketchDialog(tool) {
+  const name = tool ? SKETCH_TOOLS.find((x) => x[0] === tool)?.[2] : '';
+  // Nach dem Wählen der Ebene gleich mit dem gewünschten Werkzeug loslegen
+  const go = (s) => { editSketch(s); if (tool) setSketchTool(tool); };
+  const last = S.sketches.find((x) => x.id === ui.lastSketch);
+  panel(name ? `${name} zeichnen – wo?` : 'Neue Skizze', `<div class="hint">Wähle eine Ebene – oder tippe auf eine Körperfläche, um darauf zu skizzieren.</div>
+    ${last ? `<div class="btns"><button class="btn" id="onLast">In letzter Skizze (${esc(last.name || 'Skizze')})</button></div>` : ''}
     <div class="btns"><button class="btn" data-p="XY">XY (Boden)</button><button class="btn" data-p="XZ">XZ (vorne)</button><button class="btn" data-p="YZ">YZ (Seite)</button></div>
     <div class="btns"><button class="btn pri" id="onFace">Auf Fläche …</button></div>
     ${inp('off', 'Abstand zur Ebene (mm, optional)', 0)}`);
@@ -622,9 +639,10 @@ function startSketchDialog() {
       pl.o = n.multiplyScalar(num('off')).toArray();
       closePanel();
       checkpoint();
-      editSketch(sk.newSketch(pl));
+      go(sk.newSketch(pl));
     };
   });
+  if (last) $('onLast').onclick = () => { closePanel(); go(last); };
   $('onFace').onclick = () => {
     const off = num('off');
     closePanel();
@@ -633,7 +651,7 @@ function startSketchDialog() {
       const p = h.point.clone().addScaledVector(n, off);
       checkpoint();
       const s = sk.newSketch(sk.makePlane(p, n), h.object.userData.body.id);
-      editSketch(s);
+      go(s);
       // Kontur der Fläche gleich als Hilfslinien übernehmen
       try {
         const before = s.ents.length;
@@ -660,7 +678,7 @@ function editSketch(s) {
   buildSketchGrid();
   renderTabs();
   redrawSketch();
-  status('Linie: Punkte antippen. Zahlen oben eingeben für genaue Maße.');
+  status('Linie: Punkte antippen. Zahlen unten eingeben für genaue Maße.');
   showNumpad();
 }
 function finishSketch() {
@@ -672,6 +690,7 @@ function finishSketch() {
   ui.sgrid && view.overlay.remove(ui.sgrid);
   ui.sgrid = null;
   $('numpad').classList.remove('show');
+  $('main').classList.remove('np-on');
   s._sel = undefined;
   ui.lastSketch = s.id;
   sk.renderSketches(null);
@@ -747,15 +766,17 @@ function setSketchTool(t) {
   clearPreview();
   renderToolbar();
   const help = {
-    line: 'Linie: Punkte nacheinander antippen. Am Startpunkt schließen. Länge/Winkel oben eingeben.',
+    line: 'Linie: Punkte nacheinander antippen. Am Startpunkt schließen. Länge/Winkel unten eingeben.',
     rect: 'Rechteck: zwei Ecken antippen – oder Breite/Höhe eingeben.',
     rectc: 'Rechteck (Mitte): Mitte, dann Ecke antippen.',
     circle: 'Kreis: Mitte antippen, dann Rand – oder Durchmesser eingeben.',
     arc: 'Bogen: Start, Ende, dann einen Punkt auf dem Bogen antippen.',
-    poly: 'Polygon: Mitte, dann Ecke antippen. Seitenzahl oben.',
+    poly: 'Polygon: Mitte, dann Ecke antippen. Seitenzahl unten.',
     slot: 'Langloch: Mitte 1, Mitte 2, dann Breite antippen.',
-    spline: 'Spline: Punkte antippen, mit „Fertig“ oben abschließen.',
+    spline: 'Spline: Punkte antippen, mit „Kurve fertig“ unten abschließen.',
     select: 'Element oder Maßzahl antippen, um es zu bemaßen, zu ändern oder zu löschen.',
+    fillet: 'Abrunden: Radius unten eingeben, dann die Ecke antippen, an der zwei Linien zusammentreffen.',
+    chamfer: 'Fase: Maß unten eingeben, dann die Ecke antippen.',
   }[t];
   status(help);
   showNumpad();
@@ -767,6 +788,7 @@ function sketchTap(e) {
   const ed = ui.ed;
   const s = ed.sk;
   if (ed.tool === 'select') return selectEnt(e);
+  if (ed.tool === 'fillet' || ed.tool === 'chamfer') return cornerTap(e);
   const last = ed.pts[ed.pts.length - 1];
   const { p } = snap(e, raw, last);
   commitPoint(p);
@@ -878,8 +900,8 @@ function clearPreview() {
 function showNumpad() {
   const np = $('numpad');
   const ed = ui.ed;
-  if (!ui.editing) { np.classList.remove('show'); return; }
-  const f = (id, l, v = '') => `<span>${l}</span><input id="${id}" type="number" inputmode="decimal" step="any" value="${v}">`;
+  if (!ui.editing) { np.classList.remove('show'); $('main').classList.remove('np-on'); return; }
+  const f = (id, l, v = '') => `<div class="np-f"><span>${l}</span><input id="${id}" type="number" inputmode="decimal" step="any" value="${v}"></div>`;
   let html = '';
   const st = ed.pts.length;
   switch (ed.tool) {
@@ -890,12 +912,17 @@ function showNumpad() {
     case 'poly': html = f('nN', 'Seiten', ed.polyN) + (st ? f('nD', 'Ø (Ecken)') : f('nX', 'Mitte X') + f('nY', 'Y')); break;
     case 'slot': html = st === 0 ? f('nX', 'X') + f('nY', 'Y') : st === 1 ? f('nL', 'Abstand') + f('nA', 'Winkel °', 0) : f('nB', 'Breite'); break;
     case 'arc': html = st < 2 ? f('nX', 'X') + f('nY', 'Y') : f('nR', 'Radius'); break;
-    case 'spline': html = f('nX', 'X') + f('nY', 'Y') + '<button class="btn pri" id="nDone">Fertig</button><button class="btn" id="nClose">Geschlossen</button>'; break;
+    case 'fillet': html = f('nFR', 'Radius', ed.fr || 2); break;
+    case 'chamfer': html = f('nFR', 'Fase', ed.fr || 2); break;
+    case 'spline': html = f('nX', 'X') + f('nY', 'Y') + '<button class="btn pri" id="nDone">Kurve fertig</button><button class="btn" id="nClose">Kurve schließen</button>'; break;
     default: html = '';
   }
-  if (!html) { np.classList.remove('show'); return; }
-  np.innerHTML = `${html}<button class="btn pri" id="nOk">↵</button>`;
+  // Leiste unten: Maßeingabe (falls passend) + „Fertig“ immer sichtbar
+  np.innerHTML = `${html}${html ? '<button class="btn pri" id="nOk">↵ OK</button>' : ''}<button class="btn" id="nFin">✅ Skizze fertig</button>`;
   np.classList.add('show');
+  $('main').classList.add('np-on');
+  $('nFin').onclick = finishSketch;
+  if (!html) return;
   const val = (id) => { const el = $(id); return el && el.value !== '' ? parseFloat(el.value.replace(',', '.')) : null; };
   const go = () => {
     const a = ed.pts[0];
@@ -934,6 +961,7 @@ function showNumpad() {
     }
   };
   $('nOk').onclick = go;
+  if ($('nFR')) $('nFR').oninput = () => { ed.fr = parseFloat($('nFR').value.replace(',', '.')) || ed.fr; };
   np.querySelectorAll('input').forEach((i) => i.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') go(); }));
   if ($('nN')) $('nN').onchange = () => { ed.polyN = Math.max(3, Math.round(val('nN') || 6)); };
   const finishSpline = (closed) => {
@@ -1163,3 +1191,239 @@ async function main() {
   bridge.init({ openBuffer, toast, refresh: () => { renderBrowser(); sk.renderSketches(ui.editing?.id); } });
 }
 main().catch((e) => { toast(`Start fehlgeschlagen: ${e.message}`, true); console.error(e); });
+
+// ================================================================== Erweiterte Werkzeuge (Körper)
+function textDialog() {
+  panel('3D-Text', `<label>Text</label><input type="text" id="tt" value="TuningChat">
+    <div class="grid2">${inp('ts', 'Schriftgröße (mm)', 10)}${inp('th', 'Höhe/Dicke (mm)', 3)}</div>
+    <div class="hint">Liegt flach auf dem Boden. Zum Gravieren: Text auf den Körper schieben und „Kombinieren › Ausschneiden“.</div>`, async () => {
+    const t = $('tt').value.trim();
+    if (!t) return false;
+    const r = await act('Erzeuge Text …', () => ops.text3d(t, num('ts'), num('th')));
+    if (r) { S.selected = new Set([r.id]); changed(); fitView(); }
+  }, 'Erstellen');
+}
+function roundBoxDialog() {
+  panel('Quader mit Rundung / Fase', `<div class="grid3">${inp('x', 'X', 40)}${inp('y', 'Y', 30)}${inp('z', 'Z', 20)}</div>
+    <label>Kanten</label>${seg('rk', [['round', 'Abgerundet'], ['chamfer', 'Gefast']], 'round')}
+    ${inp('rr', 'Radius / Fase (mm)', 3)}`, async () => {
+    const r = await act('Erstelle …', () => (segv('rk') === 'round' ? ops.roundedBox(num('x'), num('y'), num('z'), num('rr')) : ops.chamferBox(num('x'), num('y'), num('z'), num('rr'))));
+    if (r) { S.selected = new Set([r.id]); changed(); fitView(); }
+  }, 'Erstellen');
+}
+function prismDialog() {
+  panel('Prisma / Mehrkant', `<div class="grid3">${inp('pn', 'Ecken', 6, 1)}${inp('pd', 'Ø Ecken', 20)}${inp('ph', 'Höhe', 10)}</div>
+    <div class="hint" id="pk2"></div>`, async () => {
+    const r = await act('Erstelle …', () => ops.prism(Math.round(num('pn')), num('pd'), num('ph')));
+    if (r) { S.selected = new Set([r.id]); changed(); fitView(); }
+  }, 'Erstellen');
+  const upd = () => { $('pk2').textContent = `Schlüsselweite: ${fmt(num('pd') * Math.cos(Math.PI / Math.max(3, num('pn'))), 2)} mm`; };
+  $('pn').oninput = upd; $('pd').oninput = upd; upd();
+}
+function threadDialog() {
+  const std = { 3: 0.5, 4: 0.7, 5: 0.8, 6: 1, 8: 1.25, 10: 1.5, 12: 1.75, 16: 2, 20: 2.5 };
+  panel('Gewindestange', `<label>Größe</label>${seg('gm', Object.keys(std).map((k) => [k, `M${k}`]), '8')}
+    <div class="grid3">${inp('gd', 'Ø (mm)', 8)}${inp('gp', 'Steigung', 1.25)}${inp('gl', 'Länge', 30)}</div>
+    <div class="hint">Vereinfachtes Außengewinde (zum 3D-Drucken gut geeignet). Für ein Innengewinde: Stange etwas größer skalieren und ausschneiden.</div>`, async () => {
+    const r = await act('Erzeuge Gewinde …', () => ops.threadRod(num('gd'), num('gp'), num('gl')));
+    if (r) { S.selected = new Set([r.id]); changed(); fitView(); }
+  }, 'Erstellen');
+  $('gm').onchange = () => { const k = segv('gm'); $('gd').value = k; $('gp').value = std[k]; };
+}
+
+function holeDialog() {
+  panel('Bohrung', `<label>Art</label>${seg('hk', [['plain', 'Einfach'], ['cbore', 'Senkung zylindr.'], ['csk', 'Kegelsenkung']], 'plain')}
+    <div class="grid2">${inp('hd', 'Ø Bohrung', 5)}${inp('ht', 'Tiefe', 10)}</div>
+    <div class="chk"><input type="checkbox" id="hth" checked> Durchgehend</div>
+    <div class="grid2">${inp('hd2', 'Ø Senkung', 9)}${inp('ht2', 'Tiefe Senkung / Winkel °', 4)}</div>
+    <div class="hint">Nach „Setzen“ auf eine Fläche tippen – an dieser Stelle wird gebohrt (rastet an Ecken/Kantenmitten ein). Mehrere Bohrungen nacheinander möglich.</div>`, () => {
+    const o = { kind: segv('hk'), d: num('hd'), depth: num('ht'), through: $('hth').checked, d2: num('hd2'), depth2: num('ht2'), angle: segv('hk') === 'csk' ? num('ht2') || 90 : 0 };
+    if (o.kind === 'csk' && $('ht2').value === '4') o.angle = 90;
+    const again = () => pickFace('Bohrung: Stelle auf einer Fläche antippen (Esc = fertig)', (h, e) => {
+      const n = faceNormal(h);
+      const p = e ? snapToVertex(h, e).p : h.point;
+      act('Bohre …', () => ops.hole(h.object.userData.body, p, n, o)).then(again);
+    });
+    again();
+  }, 'Setzen');
+}
+function patRectDialog() {
+  const s = need(1); if (!s) return;
+  const sz = bodyBox(s[0]).getSize(new THREE.Vector3());
+  panel('Rechteckiges Muster', `<div class="grid3">${inp('nx', 'Anzahl X', 3, 1)}${inp('ny', 'Anzahl Y', 1, 1)}${inp('nz', 'Anzahl Z', 1, 1)}</div>
+    <div class="grid3">${inp('dx', 'Abstand X', +(sz.x + 5).toFixed(2))}${inp('dy', 'Abstand Y', +(sz.y + 5).toFixed(2))}${inp('dz', 'Abstand Z', +(sz.z + 5).toFixed(2))}</div>
+    <div class="chk"><input type="checkbox" id="pm"> Zu einem Körper verbinden</div>`, () => act('Erzeuge Muster …', () => {
+    for (const b of selectedBodies()) ops.patternRect(b, Math.max(1, Math.round(num('nx'))), Math.max(1, Math.round(num('ny'))), Math.max(1, Math.round(num('nz'))), num('dx'), num('dy'), num('dz'), $('pm').checked);
+  }), 'Erzeugen');
+}
+function patCircDialog() {
+  const s = need(1); if (!s) return;
+  panel('Kreismuster', `<div class="grid2">${inp('cn', 'Anzahl', 6, 1)}${inp('ca', 'Gesamtwinkel °', 360)}</div>
+    <label>Drehachse</label>${seg('cax', [['z', 'Z'], ['x', 'X'], ['y', 'Y']], 'z')}
+    <div class="grid3">${inp('px', 'Achse durch X', 0)}${inp('py', 'Y', 0)}${inp('pz', 'Z', 0)}</div>
+    <div class="chk"><input type="checkbox" id="cm"> Zu einem Körper verbinden</div>
+    <div class="hint">Tipp: Körper erst neben die Achse schieben (z. B. Bohrungen auf Lochkreis).</div>`, () => act('Erzeuge Muster …', () => {
+    for (const b of selectedBodies()) ops.patternCircular(b, Math.max(2, Math.round(num('cn'))), num('ca'), segv('cax'), new THREE.Vector3(num('px'), num('py'), num('pz')), $('cm').checked);
+  }), 'Erzeugen');
+}
+function alignDialog() {
+  const s = need(2); if (!s) return;
+  const opts = [['', '–'], ['min', 'Anfang'], ['mid', 'Mitte'], ['max', 'Ende'], ['on', 'Daran']];
+  panel('Ausrichten', `<div class="hint">Bezug: <b>${esc(s[0].name)}</b> (zuerst gewählt). Die anderen werden daran ausgerichtet.</div>
+    <label>X</label>${seg('alx', opts, 'mid')}<label>Y</label>${seg('aly', opts, 'mid')}<label>Z</label>${seg('alz', opts, '')}
+    <div class="hint">„Daran“ = direkt anschließend (Z: obendrauf).</div>`,
+  () => act('Richte aus …', () => ops.align(s[0], s.slice(1), { x: segv('alx'), y: segv('aly'), z: segv('alz') })), 'Ausrichten');
+}
+function offsetDialog() {
+  const s = need(1); if (!s) return;
+  panel('Aufdicken / Versatz', `${inp('ot', 'Versatz (mm, + dicker, − dünner)', 1)}<div class="hint">Alle Flächen wandern gleichmäßig nach außen/innen; Kanten werden dabei rund.</div>`,
+    () => act('Versetze …', () => selectedBodies().forEach((b) => ops.offsetBody(b, num('ot')))), 'Anwenden');
+}
+function hullTool() {
+  const s = need(1); if (!s) return;
+  act('Erzeuge Hülle …', () => { const h = ops.hull(s); if (h) S.selected = new Set([h.id]); });
+}
+
+// ================================================================== Erweiterte Werkzeuge (Skizze)
+const same2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6;
+function cornerTap(e) {
+  const s = ui.ed.sk;
+  const sp = new THREE.Vector2(e.clientX, e.clientY);
+  let best = null, bd = 22;
+  s.ents.forEach((en) => {
+    if (en.t !== 'line') return;
+    for (const p of [en.a, en.b]) { const d = toScreen(sk.toWorld(s, ...p)).distanceTo(sp); if (d < bd) { bd = d; best = p; } }
+  });
+  if (!best) return toast('Bitte eine Ecke antippen, an der zwei Linien zusammentreffen.');
+  const P = [...best];
+  const ls = s.ents.filter((en) => en.t === 'line' && (same2(en.a, P) || same2(en.b, P)));
+  if (ls.length < 2) {
+    const r = s.ents.find((en) => en.t === 'rect');
+    return toast(r ? 'Rechteck: erst mit 👆 antippen und „Ecken abrunden“ nutzen – oder mit „Auflösen“ in Linien zerlegen.' : 'An dieser Ecke treffen keine zwei Linien zusammen.', true);
+  }
+  const [l1, l2] = ls;
+  const other = (l) => (same2(l.a, P) ? l.b : l.a);
+  const A = other(l1), B = other(l2);
+  const u1 = [A[0] - P[0], A[1] - P[1]], u2 = [B[0] - P[0], B[1] - P[1]];
+  const L1 = Math.hypot(...u1), L2 = Math.hypot(...u2);
+  u1[0] /= L1; u1[1] /= L1; u2[0] /= L2; u2[1] /= L2;
+  const th = Math.acos(Math.max(-1, Math.min(1, u1[0] * u2[0] + u1[1] * u2[1])));
+  if (th < 1e-3 || Math.PI - th < 1e-3) return toast('Die Linien liegen auf einer Geraden.', true);
+  const r = ui.ed.fr || 2;
+  const t = ui.ed.tool === 'fillet' ? r / Math.tan(th / 2) : r;
+  if (t >= Math.min(L1, L2) - 1e-6) return toast('Radius/Fase ist zu groß für diese Linien.', true);
+  const T1 = [P[0] + u1[0] * t, P[1] + u1[1] * t], T2 = [P[0] + u2[0] * t, P[1] + u2[1] * t];
+  checkpoint();
+  const setEnd = (l, v) => { if (same2(l.a, P)) l.a = v; else l.b = v; };
+  setEnd(l1, T1); setEnd(l2, T2);
+  if (ui.ed.tool === 'fillet') {
+    const w = [u1[0] + u2[0], u1[1] + u2[1]]; const wl = Math.hypot(...w); w[0] /= wl; w[1] /= wl;
+    const cd = r / Math.sin(th / 2);
+    const C = [P[0] + w[0] * cd, P[1] + w[1] * cd];
+    s.ents.push({ t: 'arc', p1: T1, p2: [C[0] - w[0] * r, C[1] - w[1] * r], p3: T2 });
+  } else {
+    s.ents.push({ t: 'line', a: T1, b: T2 });
+  }
+  changed();
+  redrawSketch();
+}
+
+const mapEnt = (e, f) => {
+  const n = JSON.parse(JSON.stringify(e));
+  for (const k of ['a', 'b', 'c', 'p1', 'p2', 'p3']) if (n[k]) n[k] = f(n[k]);
+  if (n.pts) n.pts = n.pts.map(f);
+  return n;
+};
+const asPline = (e) => { const t = sk.tess(e); return { t: 'pline', pts: t.pts.map((p) => [...p]), closed: t.closed, constr: e.constr }; };
+function needEnt() {
+  const s = ui.ed.sk;
+  if (s._sel === undefined) { setSketchTool('select'); toast('Erst ein Element mit 👆 antippen.'); return null; }
+  return s.ents[s._sel];
+}
+function entMoveDialog() {
+  const e = needEnt(); if (!e) return;
+  const s = ui.ed.sk;
+  panel('Verschieben / Kopieren', `<div class="grid2">${inp('mx', 'ΔX mm', 10)}${inp('my', 'ΔY mm', 0)}</div>
+    <div class="chk"><input type="checkbox" id="mk"> Kopie erzeugen (Original bleibt)</div>`, () => {
+    checkpoint();
+    const n = mapEnt(e, (p) => [p[0] + num('mx'), p[1] + num('my')]);
+    if ($('mk').checked) s.ents.push(n); else s.ents[s._sel] = n;
+    changed(); redrawSketch();
+  }, 'Anwenden');
+}
+function entRotateDialog() {
+  const e = needEnt(); if (!e) return;
+  const s = ui.ed.sk;
+  const kp = sk.keyPoints(e);
+  const c = kp.reduce((a, p) => [a[0] + p[0] / kp.length, a[1] + p[1] / kp.length], [0, 0]);
+  panel('Drehen', `${inp('ra', 'Winkel ° (gegen den Uhrzeigersinn)', 90)}
+    <div class="grid2">${inp('rx', 'Drehpunkt X', +c[0].toFixed(3))}${inp('ry', 'Drehpunkt Y', +c[1].toFixed(3))}</div>
+    <div class="chk"><input type="checkbox" id="rk"> Kopie erzeugen</div>`, () => {
+    checkpoint();
+    const a = (num('ra') * Math.PI) / 180, cx = num('rx'), cy = num('ry');
+    const f = (p) => [cx + (p[0] - cx) * Math.cos(a) - (p[1] - cy) * Math.sin(a), cy + (p[0] - cx) * Math.sin(a) + (p[1] - cy) * Math.cos(a)];
+    let n = e.t === 'rect' || e.t === 'slot' ? asPline(e) : e;
+    n = mapEnt(n, f);
+    if (n.t === 'poly') n.rot = (n.rot || 0) + num('ra');
+    if ($('rk').checked) s.ents.push(n); else s.ents[s._sel] = n;
+    changed(); redrawSketch();
+  }, 'Drehen');
+}
+function entPatternDialog() {
+  const e = needEnt(); if (!e) return;
+  const s = ui.ed.sk;
+  panel('Muster in der Skizze', `${seg('pt', [['rect', 'Rechteckig'], ['circ', 'Kreis']], 'rect')}
+    <div class="grid2">${inp('pa', 'Anzahl X / Anzahl', 3, 1)}${inp('pb', 'Anzahl Y', 1, 1)}</div>
+    <div class="grid2">${inp('pdx', 'Abstand X / Gesamtwinkel °', 10)}${inp('pdy', 'Abstand Y', 10)}</div>
+    <div class="grid2">${inp('pcx', 'Kreismitte X', 0)}${inp('pcy', 'Kreismitte Y', 0)}</div>
+    <div class="hint">Z. B. Lochkreis: Kreis zeichnen, antippen, „Kreis“, Anzahl 6, Winkel 360.</div>`, () => {
+    checkpoint();
+    if (segv('pt') === 'rect') {
+      for (let i = 0; i < Math.max(1, Math.round(num('pa'))); i++) for (let j = 0; j < Math.max(1, Math.round(num('pb'))); j++) {
+        if (i || j) s.ents.push(mapEnt(e, (p) => [p[0] + i * num('pdx'), p[1] + j * num('pdy')]));
+      }
+    } else {
+      const n = Math.max(2, Math.round(num('pa'))), tot = num('pdx') || 360;
+      const step = Math.abs(Math.abs(tot) - 360) < 1e-6 ? tot / n : tot / (n - 1);
+      const cx = num('pcx'), cy = num('pcy');
+      for (let i = 1; i < n; i++) {
+        const a = (step * i * Math.PI) / 180;
+        const f = (p) => [cx + (p[0] - cx) * Math.cos(a) - (p[1] - cy) * Math.sin(a), cy + (p[0] - cx) * Math.sin(a) + (p[1] - cy) * Math.cos(a)];
+        const base = e.t === 'rect' || e.t === 'slot' ? asPline(e) : e;
+        const c = mapEnt(base, f);
+        if (c.t === 'poly') c.rot = (c.rot || 0) + step * i;
+        s.ents.push(c);
+      }
+    }
+    changed(); redrawSketch();
+  }, 'Erzeugen');
+}
+function entExplode() {
+  const e = needEnt(); if (!e) return;
+  const s = ui.ed.sk;
+  if (e.t === 'line' || e.t === 'circle' || e.t === 'arc') return toast('Dieses Element ist schon einzeln.');
+  if (e.t === 'rect' && e.r) return toast('Erst die Eckenrundung auf 0 setzen.', true);
+  checkpoint();
+  const t = sk.tess(e);
+  const pts = t.closed ? [...t.pts, t.pts[0]] : t.pts;
+  const lines = [];
+  for (let i = 0; i + 1 < pts.length; i++) lines.push({ t: 'line', a: [...pts[i]], b: [...pts[i + 1]], constr: e.constr });
+  s.ents.splice(s._sel, 1, ...lines);
+  s._sel = undefined;
+  closePanel(); changed(); redrawSketch();
+  toast(`${lines.length} Linien – jetzt z. B. einzelne Ecken abrunden.`);
+}
+async function sketchTextDialog() {
+  const s = ui.ed.sk;
+  panel('Text in der Skizze', `<label>Text</label><input type="text" id="tt" value="Text">
+    <div class="grid3">${inp('ts', 'Größe', 10)}${inp('tx', 'X', 0)}${inp('ty', 'Y', 0)}</div>
+    <div class="hint">Danach „Skizze fertig“ › „Extrudieren“ (z. B. als Gravur mit „Ausschneiden“).</div>`, async () => {
+    const t = $('tt').value; if (!t.trim()) return false;
+    try {
+      const polys = await busy('Lade Schrift …', () => ops.textPolys(t, num('ts')));
+      checkpoint();
+      for (const p of polys) s.ents.push({ t: 'pline', pts: p.map((q) => [q[0] + num('tx'), q[1] + num('ty')]), closed: true });
+      changed(); redrawSketch();
+    } catch (e) { toast(e.message, true); return false; }
+  }, 'Einfügen');
+}
