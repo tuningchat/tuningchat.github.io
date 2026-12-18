@@ -60,6 +60,12 @@
   .seg button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
   #status { position:absolute; left:50%; bottom:max(10px, env(safe-area-inset-bottom)); transform:translateX(-50%); background:#000c; padding:7px 14px; border-radius:20px; font-size:13px; pointer-events:none; max-width:92%; text-align:center; }
   #status:empty { display:none; }
+  #status { transition:opacity .5s; }
+  #status.fade { opacity:0; }
+  .snap-dot { width:7px; height:7px; border-radius:50%; background:#ff3b30; pointer-events:none; box-shadow:0 0 0 1px #0008; }
+  .snap-dot.on { width:11px; height:11px; box-shadow:0 0 0 3px #ff3b3055, 0 0 0 1px #000a; }
+  #numpad label.np-snap { display:flex; align-items:center; gap:5px; color:var(--text); font-size:13.5px; padding:6px 4px; white-space:nowrap; }
+  #numpad label.np-snap input { width:20px; height:20px; accent-color:var(--accent); }
   #toast { position:absolute; left:50%; top:12px; transform:translateX(-50%); background:var(--panel2); border:1px solid var(--line); padding:8px 14px; border-radius:8px; display:none; z-index:20; max-width:90%; }
   #toast.err { border-color:var(--err); }
   #busy { position:absolute; inset:0; background:#0008; display:none; align-items:center; justify-content:center; z-index:30; font-size:15px; }

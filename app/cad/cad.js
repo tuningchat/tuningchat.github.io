@@ -7,6 +7,7 @@ import * as ops from './ops.js';
 import * as sk from './sketch.js';
 import { openFile, exportAs, EXPORTS } from './io.js';
 import { bridge } from './bridge.js';
+import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (x, d = 2) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleString('de-DE');
@@ -21,7 +22,16 @@ export function toast(msg, err = false) {
   clearTimeout(t._h);
   t._h = setTimeout(() => { t.style.display = 'none'; }, err ? 6000 : 2800);
 }
-const status = (s) => { $('status').textContent = s || ''; };
+// Hinweise erscheinen kurz und verschwinden dann, damit sie die Konstruktion nicht verdecken
+let statusT = 0;
+const status = (s, ms) => {
+  const el = $('status');
+  el.textContent = s || '';
+  el.classList.remove('fade');
+  clearTimeout(statusT);
+  if (s) statusT = setTimeout(() => el.classList.add('fade'), ms || Math.min(6000, 2500 + s.length * 40));
+};
+const hint = (s) => status(s);
 async function busy(text, fn) {
   $('busyText').textContent = text;
   $('busy').classList.add('show');
@@ -779,6 +789,7 @@ function editSketch(s) {
   showNumpad();
 }
 function finishSketch() {
+  hideMark();
   const s = ui.editing;
   ui.editing = null;
   clearPreview();
@@ -834,17 +845,70 @@ function localPoint(e) {
   const l = hit.applyMatrix4(sk.planeMatrix(s.plane).invert());
   return [l.x, l.y];
 }
-/** Fangen: Endpunkte/Mitten, dann waagerecht/senkrecht, dann Raster. */
+/** Fang an/aus (wird gemerkt). */
+ui.snapOn = localStorage.getItem('tcad.snap') !== '0';
+const snapBox = () => `<label class="np-snap"><input type="checkbox" id="nSnap" ${ui.snapOn ? 'checked' : ''}>🧲 Fang</label>`;
+function setSnap(on) {
+  ui.snapOn = on;
+  localStorage.setItem('tcad.snap', on ? '1' : '0');
+  hint(on ? '🧲 Fang an: Ecken, Mitten, Linien und Raster werden getroffen.' : 'Fang aus: der Punkt liegt genau dort, wo du tippst.');
+}
+/** Kleiner roter Punkt am gewählten Punkt (größer mit Ring, wenn gefangen). */
+function markPoint(q, snapped) {
+  const s = ui.editing;
+  if (!s) return;
+  if (!ui.mark) {
+    const div = document.createElement('div');
+    div.className = 'snap-dot';
+    ui.mark = new CSS2DObject(div);
+    view.overlay.add(ui.mark);
+  }
+  ui.mark.element.classList.toggle('on', !!snapped);
+  ui.mark.position.copy(sk.toWorld(s, q[0], q[1]));
+  ui.mark.visible = true;
+}
+function hideMark() {
+  if (!ui.mark) return;
+  view.overlay.remove(ui.mark);
+  ui.mark.element.remove();
+  ui.mark = null;
+}
+/**
+ * Fangen (wenn eingeschaltet): Endpunkte/Mitten/Mittelpunkte, dann Punkt auf einer Linie/Kante,
+ * dann waagerecht/senkrecht, dann Raster. Ausgeschaltet: genau der getippte Punkt.
+ */
 function snap(e, p, from) {
+  const r = snapRaw(e, p, from);
+  markPoint(r.p, r.snapped);
+  return r;
+}
+function snapRaw(e, p, from) {
+  if (!ui.snapOn) return { p: [p[0], p[1]], snapped: false };
   const s = ui.editing;
   const sp = new THREE.Vector2(e.clientX, e.clientY);
+  const R = e.pointerType === 'touch' ? 22 : 13; // Finger: größerer Fangradius
   const cands = [[0, 0], ...s.ents.flatMap(sk.keyPoints), ...(ui.ed.pts || [])];
-  let best = null, bd = 13;
+  let best = null, bd = R;
   for (const c of cands) {
     const d = toScreen(sk.toWorld(s, c[0], c[1])).distanceTo(sp);
     if (d < bd) { bd = d; best = c; }
   }
   if (best) return { p: [...best], snapped: true };
+  // auf einer Linie / Kante (nächster Punkt)
+  let onE = null; bd = R * 0.75;
+  for (const ent of s.ents) {
+    const t = sk.tess(ent);
+    const pts = t.closed ? [...t.pts, t.pts[0]] : t.pts;
+    for (let k = 0; k + 1 < pts.length; k++) {
+      const a = pts[k], b = pts[k + 1];
+      const abx = b[0] - a[0], aby = b[1] - a[1];
+      const tt = Math.max(0, Math.min(1, ((p[0] - a[0]) * abx + (p[1] - a[1]) * aby) / Math.max(abx * abx + aby * aby, 1e-12)));
+      const q = [a[0] + abx * tt, a[1] + aby * tt];
+      const d = toScreen(sk.toWorld(s, q[0], q[1])).distanceTo(sp);
+      if (d < bd) { bd = d; onE = q; }
+    }
+  }
+  if (onE) return { p: onE, snapped: true };
   const g = ui.ed.grid;
   let q = [Math.round(p[0] / g) * g, Math.round(p[1] / g) * g];
   if (from) {
@@ -1022,10 +1086,11 @@ function showNumpad() {
   // Leiste unten: Maßeingabe (falls passend) + „Fertig“ immer sichtbar
   const hasF = html.includes('<input');
   if (!html) html = `<div class="np-t">👆 ${ed.tool === 'select' ? 'Element antippen' : 'Mit dem Finger auf dem Raster ziehen'}</div>`;
-  np.innerHTML = `${html}${hasF ? '<button class="btn pri" id="nOk">↵ OK</button>' : ''}<button class="btn" id="nFin">✅ Skizze fertig</button>`;
+  np.innerHTML = `${html}${hasF ? '<button class="btn pri" id="nOk">↵ OK</button>' : ''}${snapBox()}<button class="btn" id="nFin">✅ Skizze fertig</button>`;
   np.classList.add('show');
   $('main').classList.add('np-on');
   $('nFin').onclick = finishSketch;
+  $('nSnap').onchange = (ev) => setSnap(ev.target.checked);
   if (!hasF && !$('nDone')) return;
   const val = (id) => { const el = $(id); return el && el.value !== '' ? parseFloat(el.value.replace(',', '.')) : null; };
   const go = () => {
@@ -1093,10 +1158,11 @@ function lastShapeBar(e) {
     case 'slot': html = f('mL', 'Länge', r3(d(e.a, e.b) + 2 * e.r)) + f('mB', 'Breite', r3(2 * e.r)); break;
     default:
   }
-  np.innerHTML = `<div class="np-t">✏️ ${name}</div>${html}<button class="btn" id="nFin">✅ Skizze fertig</button>`;
+  np.innerHTML = `<div class="np-t">✏️ ${name}</div>${html}${snapBox()}<button class="btn" id="nFin">✅ Skizze fertig</button>`;
   np.classList.add('show');
   $('main').classList.add('np-on');
   $('nFin').onclick = finishSketch;
+  $('nSnap').onchange = (ev) => setSnap(ev.target.checked);
   const v = (id) => { const x = parseFloat($(id).value.replace(',', '.')); return Number.isFinite(x) && x > 0 ? x : null; };
   let saved = false;
   const apply = () => {
