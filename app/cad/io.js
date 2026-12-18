@@ -18,19 +18,40 @@ export const IMPORT_EXT = ['stl', '3mf', 'obj', 'ply', 'glb', 'gltf', 'fbx', 'st
 
 // ------------------------------------------------------------------ OpenCascade (STEP/IGES/BREP), lädt erst bei Bedarf
 let occt = null;
+// STEP-Modul (LGPL, daher nicht mitgeliefert): wird vom CDN geladen, aber nur ausgeführt,
+// wenn es Byte für Byte der geprüften Version entspricht (fester SHA-256-Fingerabdruck).
+const OCCT_BASE = 'https://cdn.jsdelivr.net/npm/occt-import-js@0.0.23/dist/';
+const OCCT_SHA = {
+  'occt-import-js.js': '3fb44ce11d00611f9b3f3c5775d520ebab48930c1f08279b7b1316f05f0d3379',
+  'occt-import-js.wasm': '33391fc9d94ea5c869a6718488bf0a9a464222bac9bdc764dfe1690cef281952',
+};
+async function fetchChecked(name) {
+  let r;
+  try { r = await fetch(OCCT_BASE + name); } catch (_) { r = null; }
+  if (!r || !r.ok) throw new Error('STEP-Modul konnte nicht geladen werden (Internet?)');
+  const buf = await r.arrayBuffer();
+  const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  if (h !== OCCT_SHA[name]) throw new Error('STEP-Modul ist verändert – aus Sicherheitsgründen nicht geladen');
+  return buf;
+}
 async function getOcct() {
   if (occt) return occt;
-  const base = 'https://cdn.jsdelivr.net/npm/occt-import-js@0.0.23/dist/';
+  const [js, wasm] = await Promise.all([fetchChecked('occt-import-js.js'), fetchChecked('occt-import-js.wasm')]);
   if (!window.occtimportjs) {
-    await new Promise((res, rej) => {
-      const s = document.createElement('script');
-      s.src = `${base}occt-import-js.js`;
-      s.onload = res;
-      s.onerror = () => rej(new Error('STEP-Modul konnte nicht geladen werden (Internet?)'));
-      document.head.appendChild(s);
-    });
+    const url = URL.createObjectURL(new Blob([js], { type: 'text/javascript' }));
+    try {
+      await new Promise((res, rej) => {
+        const s = document.createElement('script');
+        s.src = url;
+        s.onload = res;
+        s.onerror = () => rej(new Error('STEP-Modul konnte nicht gestartet werden'));
+        document.head.appendChild(s);
+      });
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   }
-  occt = await window.occtimportjs({ locateFile: (f) => base + f });
+  occt = await window.occtimportjs({ wasmBinary: wasm });
   return occt;
 }
 

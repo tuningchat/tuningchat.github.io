@@ -1,0 +1,5 @@
+Contact: mailto:tuningchat.app@gmail.com
+Expires: 2027-12-18T00:00:00.000Z
+Preferred-Languages: de, en
+Canonical: https://tuningchat.github.io/.well-known/security.txt
+Policy: https://tuningchat.github.io/sicherheit.html#melden

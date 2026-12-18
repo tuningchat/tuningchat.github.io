@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sicherheit – TuningChat</title>
+  <link rel="icon" href="icon.png">
+  <style>
+    body { margin: 0; background: #1C1F24; color: #F3F4F6; font-family: "Segoe UI", -apple-system, Roboto, Arial, sans-serif; line-height: 1.6; }
+    main { max-width: 760px; margin: 0 auto; padding: 40px 20px; }
+    a { color: #FF6A13; }
+    h1 { margin-top: 0; }
+    h2 { margin-top: 2em; border-bottom: 1px solid #333a44; padding-bottom: .2em; }
+    code { background: #2a2f37; padding: 1px 5px; border-radius: 4px; font-size: .92em; }
+    table { border-collapse: collapse; width: 100%; margin: 1em 0; }
+    th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid #333a44; vertical-align: top; }
+    .note { background: #2a2f37; border-left: 4px solid #FF6A13; padding: 10px 14px; border-radius: 6px; }
+    .ok { color: #4ade80; } .no { color: #f87171; }
+  </style>
+</head>
+<body>
+  <main>
+    <p><a href="./">← Zurück zu TuningChat</a></p>
+    <h1>Sicherheit von TuningChat</h1>
+    <p>Diese Seite beschreibt offen, wie TuningChat Nachrichten schützt, was dabei sichtbar bleibt und wo die Grenzen
+      liegen. Fachleute sollen das Konzept beurteilen können, auch ohne den Quellcode zu sehen.</p>
+    <p class="note"><strong>Stand:</strong> Dezember 2026, ab App-Version 1.19.2.<br>
+      <strong>Prüfung:</strong> TuningChat wurde nach dem Prüfkatalog
+      <a href="https://mas.owasp.org/MASVS/">OWASP MASVS</a> <strong>selbst geprüft</strong>. Eine unabhängige Prüfung
+      durch eine Sicherheitsfirma hat noch <strong>nicht</strong> stattgefunden.</p>
+
+    <h2>1. Kurz gesagt</h2>
+    <table>
+      <tr><th>Geschützt (Ende-zu-Ende)</th><th>Für den Betreiber der Datenbank sichtbar</th></tr>
+      <tr>
+        <td>Nachrichtentext, Dateinamen, Antwort-Vorschauen, Dateien, Sprachnachrichten, Fotos, Videos,
+          TuningCAD-Projekte</td>
+        <td>Wer mit wem chattet, wann, Gruppenmitglieder, Profilname und -bild, Online-Status, Reaktionen (Emoji),
+          Dateigrößen, Anruf-Liste (wer, wann, wie lange)</td>
+      </tr>
+    </table>
+
+    <h2>2. Schlüssel</h2>
+    <ul>
+      <li>Jedes Gerät erzeugt beim ersten Start ein eigenes Schlüsselpaar (<strong>X25519</strong>) aus einem
+        kryptografisch sicheren Zufallsgenerator.</li>
+      <li>Der <strong>geheime Schlüssel verlässt das Gerät nie</strong>. Er liegt im geschützten App-Speicher
+        (Android: App-Sandbox, von Google-Sicherungen und Handy-Übertragung ausgeschlossen; Windows: App-Datenordner;
+        iPhone-Web-App: Speicher des Browsers).</li>
+      <li>Nur der öffentliche Schlüssel wird in der Datenbank veröffentlicht (<code>keys/{Nutzer}</code>).
+        Ändern darf ihn nur der Besitzer selbst.</li>
+      <li>Ein neu angemeldetes Gerät bekommt ein neues Schlüsselpaar und kann ältere Nachrichten nicht lesen.</li>
+    </ul>
+
+    <h2>3. Nachrichten verschlüsseln</h2>
+    <ol>
+      <li>Für jede Nachricht wird ein neuer Zufallsschlüssel erzeugt. Damit wird der Inhalt mit
+        <strong>AES-256-GCM</strong> verschlüsselt (verschlüsselt und gegen Veränderung gesichert).</li>
+      <li>Dieser Nachrichtenschlüssel wird für <strong>jedes Gerät jedes Mitglieds</strong> einzeln verpackt:
+        X25519-Schlüsseltausch → <strong>HKDF-SHA256</strong> → AES-256-GCM.</li>
+      <li>Der Empfänger entpackt den Schlüssel mit seinem geheimen Schlüssel und entschlüsselt den Inhalt.</li>
+      <li><strong>Absender-Prüfung:</strong> Die App zeigt eine Nachricht nur an, wenn der verwendete Absender-Schlüssel
+        wirklich zu einem Gerät der angezeigten Person gehört. Zusätzlich verhindern die Datenbank-Regeln, dass jemand
+        anderes als der Absender den Inhalt einer Nachricht nachträglich ändert.</li>
+    </ol>
+    <p>Dateien bekommen einen eigenen Zufallsschlüssel (AES-256-GCM). Dieser Schlüssel reist nur innerhalb der
+      verschlüsselten Nachricht. Dateien gehen direkt von Gerät zu Gerät (WebRTC, DTLS-verschlüsselt); eine verschlüsselte
+      Kopie liegt höchstens 7 Tage im Zwischenspeicher bei Cloudflare. Kleine Sprachnachrichten reisen verschlüsselt
+      direkt mit der Nachricht.</p>
+
+    <h2>4. Sicherheitsnummer und QR-Code</h2>
+    <p>Damit niemand – auch nicht, wer die Datenbank kontrolliert – einen falschen öffentlichen Schlüssel unterschieben
+      kann, gibt es für jeden Einzelchat eine <strong>Sicherheitsnummer</strong> (60 Ziffern):</p>
+    <ul>
+      <li>Pro Person: SHA-256 über Nutzer-ID und alle öffentlichen Geräteschlüssel → 30 Ziffern. Beide Hälften, nach
+        Nutzer-ID sortiert, ergeben die gemeinsame Nummer. Beide Seiten sehen dieselben Ziffern.</li>
+      <li>Vergleich persönlich per <strong>QR-Code</strong> (gegenseitig scannen, nur wenn beide möchten) oder durch
+        Vorlesen der Ziffern.</li>
+      <li>Welche Nummer man gesehen bzw. als überprüft markiert hat, wird <strong>nur auf dem eigenen Gerät</strong>
+        gespeichert. Ändert sich der Schlüssel des Gegenübers, erscheint im Chat ein Hinweis – rot, wenn der Kontakt
+        vorher überprüft war.</li>
+    </ul>
+
+    <h2>5. Anrufe</h2>
+    <p>Ton und Bild gehen direkt zwischen den Geräten (WebRTC mit DTLS-SRTP-Verschlüsselung), auf Wunsch über einen
+      Weiterleitungs-Server, damit das Gegenüber die eigene IP-Adresse nicht sieht. Der Verbindungsaufbau läuft über die
+      Datenbank. <span class="no">Grenze:</span> Die Anruf-Schlüssel sind (noch) nicht an die Sicherheitsnummer gebunden.</p>
+
+    <h2>6. Echtheit der App</h2>
+    <ul>
+      <li>Neue Versionen werden nur von einem einzigen Rechner aus veröffentlicht, mit signierten Versions-Markierungen.</li>
+      <li>Die Android-App ist digital signiert; Android installiert ein Update nur, wenn die Signatur übereinstimmt.
+        Beim Start prüft die App zusätzlich ihre eigene Signatur, Google Play Protect und Root-Zugriff.</li>
+      <li>Alle Programmteile der Web-App und von TuningCAD werden mit der App ausgeliefert. Das STEP-Modul (LGPL) wird
+        bei Bedarf nachgeladen und nur ausgeführt, wenn sein SHA-256-Fingerabdruck exakt stimmt.</li>
+      <li>Die eingebaute CAD-Ansicht darf nur die TuningCAD-Seite anzeigen; fremde Seiten öffnen sich im Browser.</li>
+    </ul>
+
+    <h2>7. Server und Zugriffsregeln</h2>
+    <ul>
+      <li>Anmeldung nur mit bestätigter E-Mail-Adresse oder Telefonnummer.</li>
+      <li>Chats und Nachrichten können nur die Mitglieder lesen. Profile sind nur einzeln abrufbar, nicht auflistbar.
+        E-Mail-Adressen und Kontodaten sind für niemanden sichtbar.</li>
+      <li>Kontakte werden über SHA-256-Fingerabdrücke der Telefonnummer bzw. E-Mail-Adresse gefunden.</li>
+      <li>Der Zwischenspeicher bei Cloudflare akzeptiert nur Anfragen mit gültiger Anmeldung und speichert nur
+        verschlüsselte Daten.</li>
+    </ul>
+
+    <h2>8. Bekannte Grenzen</h2>
+    <ul>
+      <li><strong>Keine „Forward Secrecy“:</strong> Die Geräteschlüssel wechseln nicht laufend (anders als beim
+        Signal-Protokoll). Wer einen geheimen Geräteschlüssel stiehlt, könnte damit auch ältere, noch gespeicherte
+        Nachrichten an dieses Gerät entschlüsseln.</li>
+      <li><strong>Metadaten</strong> (wer mit wem wann) sind für den Datenbank-Betreiber (Google Firebase) sichtbar.</li>
+      <li><strong>Gruppen</strong> haben keine eigene Sicherheitsnummer; man vergleicht in den Einzelchats.</li>
+      <li><strong>iPhone-Web-App:</strong> Der geheime Schlüssel liegt im Browser-Speicher, der schwächer geschützt ist
+        als der App-Speicher von Android oder Windows.</li>
+      <li><strong>VPN:</strong> Das eingebaute VPN nutzt freiwillige, öffentliche VPN-Gate-Server, deren Zertifikate nicht
+        geprüft werden können. Es verbirgt die IP-Adresse und schützt in fremden WLANs, ersetzt aber kein VPN eines
+        vertrauenswürdigen Anbieters.</li>
+      <li><strong>Keine unabhängige Prüfung</strong> bisher (siehe oben).</li>
+    </ul>
+
+    <h2 id="melden">9. Sicherheitslücke gefunden?</h2>
+    <p>Bitte melde sie vertraulich per E-Mail an
+      <a href="mailto:tuningchat.app@gmail.com?subject=Sicherheitsl%C3%BCcke%20TuningChat">tuningchat.app@gmail.com</a>
+      (Betreff „Sicherheitslücke TuningChat“), bevor du sie veröffentlichst.</p>
+    <ul>
+      <li>Was ist betroffen (App-Version, Gerät), wie lässt es sich nachvollziehen, was kann ein Angreifer damit tun?</li>
+      <li>Bitte keine fremden Konten oder Daten angreifen und keine Dienste stören – teste nur mit eigenen Konten.</li>
+      <li>Wir melden uns so schnell wie möglich, beheben die Lücke und nennen dich auf Wunsch als Finder.
+        Eine Belohnung können wir leider nicht zahlen.</li>
+    </ul>
+    <p>Maschinenlesbar: <a href=".well-known/security.txt">/.well-known/security.txt</a></p>
+  </main>
+</body>
+</html>

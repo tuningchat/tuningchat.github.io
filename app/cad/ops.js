@@ -451,7 +451,7 @@ export async function getFont() {
   if (!fontPromise) {
     fontPromise = (async () => {
       const { FontLoader } = await import('three/addons/loaders/FontLoader.js');
-      return new FontLoader().loadAsync('https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/fonts/droid/droid_sans_bold.typeface.json');
+      return new FontLoader().loadAsync('./vendor/fonts/droid_sans_bold.typeface.json');
     })();
   }
   return fontPromise;
