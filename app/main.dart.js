@@ -64720,7 +64720,7 @@ s.b=B.b.ad(o-n+(q-p)+(m-r),4294967296)>>>0},
 mw(a){var s,r,q,p=this
 if(a<=0||a>4294967296)throw A.d(A.h7(u.E+a))
 s=a-1
-if((a&s)>>>0===0){p.za()
+if((a&s)===0){p.za()
 return(p.a&s)>>>0}do{p.za()
 r=p.a
 q=r%a}while(r-q+a>=4294967296)
