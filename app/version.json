@@ -1,7 +1,7 @@
 {
     "app_name":  "tuningchat",
-    "version":  "1.20.0",
-    "build_number":  "61",
+    "version":  "1.20.1",
+    "build_number":  "62",
     "package_name":  "tuningchat",
-    "apk":  "https://github.com/tuningchat-app/tuningchat-download/releases/download/v1.20.0/TuningChat.apk"
+    "apk":  "https://github.com/tuningchat-app/tuningchat-download/releases/download/v1.20.1/TuningChat.apk"
 }
