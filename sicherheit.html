@@ -49,6 +49,10 @@
         iPhone-Web-App: Speicher des Browsers).</li>
       <li>Nur der öffentliche Schlüssel wird in der Datenbank veröffentlicht (<code>keys/{Nutzer}</code>).
         Ändern darf ihn nur der Besitzer selbst.</li>
+      <li><strong>Wechselnde Schlüssel:</strong> Zusätzlich erzeugt jedes Gerät jede Woche einen neuen Wochenschlüssel.
+        Alte Wochenschlüssel werden nach mindestens 14 weiteren Tagen gelöscht, sobald alle damit verschickten Nachrichten
+        übernommen sind. Damit der eigene Verlauf lesbar bleibt, merkt sich das Gerät die einmaligen Schlüssel geöffneter
+        Nachrichten nur lokal.</li>
       <li>Ein neu angemeldetes Gerät bekommt ein neues Schlüsselpaar und kann ältere Nachrichten nicht lesen.</li>
     </ul>
 
@@ -57,7 +61,8 @@
       <li>Für jede Nachricht wird ein neuer Zufallsschlüssel erzeugt. Damit wird der Inhalt mit
         <strong>AES-256-GCM</strong> verschlüsselt (verschlüsselt und gegen Veränderung gesichert).</li>
       <li>Dieser Nachrichtenschlüssel wird für <strong>jedes Gerät jedes Mitglieds</strong> einzeln verpackt:
-        X25519-Schlüsseltausch → <strong>HKDF-SHA256</strong> → AES-256-GCM.</li>
+        drei X25519-Ergebnisse aus festem Schlüssel, Wochenschlüssel und einem Kurzzeit-Schlüssel (alle 10 Minuten neu) (Aufbau wie
+        X3DH) → <strong>HKDF-SHA256</strong> → AES-256-GCM.</li>
       <li>Der Empfänger entpackt den Schlüssel mit seinem geheimen Schlüssel und entschlüsselt den Inhalt.</li>
       <li><strong>Absender-Prüfung:</strong> Die App zeigt eine Nachricht nur an, wenn der verwendete Absender-Schlüssel
         wirklich zu einem Gerät der angezeigten Person gehört. Zusätzlich verhindern die Datenbank-Regeln, dass jemand
@@ -108,9 +113,10 @@
 
     <h2>8. Bekannte Grenzen</h2>
     <ul>
-      <li><strong>Keine „Forward Secrecy“:</strong> Die Geräteschlüssel wechseln nicht laufend (anders als beim
-        Signal-Protokoll). Wer einen geheimen Geräteschlüssel stiehlt, könnte damit auch ältere, noch gespeicherte
-        Nachrichten an dieses Gerät entschlüsseln.</li>
+      <li><strong>Schlüsselwechsel je Woche, nicht je Nachricht:</strong> Anders als beim Signal-Protokoll schützt der Wechsel
+        ältere Nachrichten erst nach etwa drei Wochen vor einem später gestohlenen Geräteschlüssel. Er gilt nicht für
+        Nachrichten aus Versionen vor 1.23, für Geräte mit alter App-Version und für CAD-Projekte. Wer ein entsperrtes Gerät
+        in der Hand hat, kann den dort gespeicherten Verlauf lesen.</li>
       <li><strong>Metadaten</strong> (wer mit wem wann) sind für den Datenbank-Betreiber (Google Firebase) sichtbar.</li>
       <li><strong>Gruppen</strong> haben keine eigene Sicherheitsnummer; man vergleicht in den Einzelchats.</li>
       <li><strong>iPhone-Web-App:</strong> Der geheime Schlüssel liegt im Browser-Speicher, der schwächer geschützt ist
