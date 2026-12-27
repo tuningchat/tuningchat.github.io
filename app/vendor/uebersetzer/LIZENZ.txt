@@ -1,0 +1,12 @@
+Übersetzer der Web-App
+
+bergamot-translator-worker.js, bergamot-translator-worker.wasm, translator-worker.js
+  @browsermt/bergamot-translator 0.4.9, unverändert. Mozilla Public License 2.0 (LICENSE-MPL.txt).
+  Quelltext: https://github.com/browsermt/bergamot-translator
+
+Sprachpakete (nicht enthalten, werden bei Bedarf geladen)
+  Firefox Translations von Mozilla, Mozilla Public License 2.0.
+  Geladen von https://huggingface.co/midudev/firefox-translations; jede Datei wird gegen den
+  Fingerabdruck in sprachen.json geprüft. Er stimmt mit Mozillas eigener Liste überein.
+
+tc_translate.js, sprachen.json: TuningChat, alle Rechte vorbehalten.

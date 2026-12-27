@@ -111,7 +111,18 @@
         verschlüsselte Daten.</li>
     </ul>
 
-    <h2>8. Bekannte Grenzen</h2>
+    <h2>8. Geplante Nachrichten, Übersetzer, große Dateien</h2>
+    <ul>
+      <li><strong>Geplante Nachrichten</strong> werden schon beim Planen Ende-zu-Ende-verschlüsselt. Der Server verschiebt sie zur
+        gewählten Zeit in den Chat, kann sie aber nicht lesen. Liegt der Termin mehr als 10 Tage entfernt, werden vorerst die
+        festen Geräteschlüssel benutzt und später durch die wechselnden ersetzt, sobald die App geöffnet wird.</li>
+      <li><strong>Übersetzer:</strong> läuft vollständig auf dem Gerät, der Text geht an keinen Übersetzungsdienst. Original und
+        Übersetzung reisen zusammen verschlüsselt mit der Nachricht.</li>
+      <li><strong>Große Dateien</strong> (über 100 MB) gehen verschlüsselt direkt von Gerät zu Gerät und liegen auf keinem Server.</li>
+      <li><strong>Online-Status:</strong> Ob du ihn einer Person zeigst, prüft die Datenbank selbst und nicht nur die App.</li>
+    </ul>
+
+    <h2>9. Bekannte Grenzen</h2>
     <ul>
       <li><strong>Schlüsselwechsel je Woche, nicht je Nachricht:</strong> Anders als beim Signal-Protokoll schützt der Wechsel
         ältere Nachrichten erst nach etwa drei Wochen vor einem später gestohlenen Geräteschlüssel. Er gilt nicht für
@@ -127,7 +138,7 @@
       <li><strong>Keine unabhängige Prüfung</strong> bisher (siehe oben).</li>
     </ul>
 
-    <h2 id="melden">9. Sicherheitslücke gefunden?</h2>
+    <h2 id="melden">10. Sicherheitslücke gefunden?</h2>
     <p>Bitte melde sie vertraulich per E-Mail an
       <a href="mailto:tuningchat.app@gmail.com?subject=Sicherheitsl%C3%BCcke%20TuningChat">tuningchat.app@gmail.com</a>
       (Betreff „Sicherheitslücke TuningChat“), bevor du sie veröffentlichst.</p>
