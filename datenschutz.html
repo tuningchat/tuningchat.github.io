@@ -30,11 +30,21 @@
     <ul>
       <li><strong>Konto:</strong> Name, E-Mail-Adresse, Info-Text und ein kleines Profilbild werden bei Google Firebase gespeichert,
         damit du dich anmelden und andere dich finden können.</li>
-      <li><strong>Textnachrichten</strong> und Angaben zu Dateien (Name, Größe, Typ) werden bei Google Firebase gespeichert,
-        um sie an die Chatpartner zuzustellen.</li>
-      <li><strong>Dateien</strong> (Fotos, Videos, Sprachnachrichten, Dokumente) werden <strong>nicht</strong> auf Servern gespeichert.
-        Sie werden verschlüsselt direkt zwischen den Geräten übertragen und nur auf den Geräten von Absender und Empfänger gespeichert.
-        Für den Verbindungsaufbau werden kurzzeitig technische Verbindungsdaten (u. a. IP-Adressen) ausgetauscht.</li>
+      <li><strong>Telefonnummer (freiwillig):</strong> Eine bestätigte Nummer wird bei Google Firebase gespeichert, dazu ein
+        Fingerabdruck (SHA-256), über den dich Freunde finden. Bestätigst du sie über Telegram, verarbeitet auch Telegram
+        deine Nummer und den Bestätigungs-Link.</li>
+      <li><strong>Kontakte (nur Android, mit deiner Erlaubnis):</strong> Zum Finden von Freunden werden Fingerabdrücke der
+        Nummern und E-Mail-Adressen aus deinem Telefonbuch einzeln bei Google Firebase nachgeschlagen; Namen werden nicht übertragen.
+        Gespeichert wird, welche TuningChat-Nutzer in deinem Telefonbuch stehen. Diese Liste können andere Nutzer nicht sehen.</li>
+      <li><strong>Nachrichten</strong> werden Ende-zu-Ende-verschlüsselt bei Google Firebase gespeichert, um sie zuzustellen.
+        Sichtbar für den Betreiber der Datenbank ist, wer wann mit wem schreibt. Nutzt jemand im Chat noch eine alte
+        App-Version, kann eine Nachricht unverschlüsselt gespeichert werden.</li>
+      <li><strong>Dateien</strong> (Fotos, Videos, Dokumente) werden verschlüsselt direkt zwischen den Geräten übertragen. Bis 100 MB
+        liegt zusätzlich eine verschlüsselte Kopie höchstens 7 Tage bei Cloudflare, damit sie auch ankommt, wenn das andere Gerät
+        gerade aus ist. Sprachnachrichten und kleine Dateien können verschlüsselt bei Google Firebase liegen.
+        Für den Verbindungsaufbau werden technische Verbindungsdaten (u. a. IP-Adressen) über Google und Cloudflare ausgetauscht.</li>
+      <li><strong>Status:</strong> Einen Status können nur die Kontakte der Person sehen, die ihn veröffentlicht, 24 Stunden lang.
+        Er liegt bei Google Firebase und ist nicht Ende-zu-Ende-verschlüsselt, der Betreiber der Datenbank könnte ihn also lesen.</li>
       <li><strong>Web-App (iPhone/iPad):</strong> Dateien werden im Speicher deines Browsers auf dem Gerät abgelegt.
         Die Bibliothek zur Anzeige von PDF-Dateien wird mit der App ausgeliefert. Nur beim Öffnen von STEP/IGES-Dateien in TuningCAD
         wird ein Zusatzmodul vom Dienst jsDelivr geladen; dabei wird deine IP-Adresse an jsDelivr übermittelt.</li>
@@ -42,7 +52,7 @@
         In der Anrufliste werden Teilnehmer, Zeitpunkt, Dauer und Art des Anrufs bei Google Firebase gespeichert.</li>
       <li><strong>Push-Benachrichtigungen:</strong> Damit dein Gerät Benachrichtigungen erhält, wird eine Geräte-Kennung bei Google Firebase
         gespeichert. Ausgelöst werden die Benachrichtigungen über einen Dienst bei Cloudflare, Inc. (101 Townsend St, San Francisco, USA);
-        dabei werden Absendername und ein Vorschautext der Nachricht über Cloudflare und Google Firebase Cloud Messaging an dein Gerät übermittelt.
+        dabei werden Absendername und ein Hinweis (bei verschlüsselten Nachrichten ohne deren Inhalt) über Cloudflare und Google Firebase Cloud Messaging an dein Gerät übermittelt.
         Benachrichtigungen kannst du jederzeit in den Einstellungen deines Geräts abschalten.</li>
       <li><strong>Links:</strong> Für die Vorschau eines Links (Titel, Vorschaubild) ruft dein Gerät die verlinkte Seite direkt ab,
         bei YouTube-Links YouTube (Google). Dabei wird deine IP-Adresse an diese Seite übermittelt.</li>
@@ -55,6 +65,10 @@
       <li><strong>Übersetzer:</strong> Übersetzt wird auf deinem Gerät, der Text wird dafür an niemanden gesendet. Die
         Sprachpakete werden beim ersten Mal geladen – auf Android von Google (ML Kit; Google erhält dabei technische
         Nutzungsdaten wie Gerätetyp und App-Version), in der Web-App von Hugging Face. Dabei wird deine IP-Adresse übertragen.</li>
+      <li><strong>Eingebautes VPN (nur Android, nur wenn du es einschaltest):</strong> Der Datenverkehr läuft über öffentliche
+        VPN-Gate-Server, die Freiwillige betreiben. Diese Betreiber sehen deine IP-Adresse und können Verbindungsdaten protokollieren.</li>
+      <li><strong>Updates:</strong> Die App fragt bei GitHub nach neuen Versionen; dabei wird deine IP-Adresse übertragen.</li>
+      <li>TuningChat enthält keine Werbung und keine Analyse- oder Tracking-Dienste und verkauft keine Daten.</li>
     </ul>
     <p>Rechtsgrundlage ist die Erfüllung des Nutzungsvertrags (Art. 6 Abs. 1 lit. b DSGVO).
       Google Firebase: Google Ireland Ltd., Gordon House, Barrow Street, Dublin 4, Irland; eine Übermittlung in die USA ist möglich
